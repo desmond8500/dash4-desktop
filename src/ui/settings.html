@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'">
+  <title>Réglages — Dash4 Desktop</title>
+  <link rel="stylesheet" href="settings.css">
+</head>
+<body>
+  <header>
+    <h1>Réglages de Dash4 Desktop</h1>
+    <p class="muted" id="version"></p>
+  </header>
+
+  <main>
+    <section aria-labelledby="h-state">
+      <h2 id="h-state">État</h2>
+      <dl class="state">
+        <dt>Serveur utilisé</dt><dd id="st-target">—</dd>
+        <dt>Serveur principal</dt><dd id="st-online">—</dd>
+        <dt>Serveur local</dt><dd id="st-local">—</dd>
+        <dt>Dernière copie</dt><dd id="st-sync">—</dd>
+        <dt>Autres postes</dt><dd id="st-lan">—</dd>
+      </dl>
+      <div class="progress" id="st-progress" hidden><div></div></div>
+      <p class="error" id="st-error" role="alert" hidden></p>
+    </section>
+
+    <section aria-labelledby="h-server">
+      <h2 id="h-server">Serveur</h2>
+      <fieldset>
+        <legend>Choix du serveur</legend>
+        <label class="radio"><input type="radio" name="serverMode" value="auto"> Automatique <span class="muted">— en ligne, et serveur local du bureau pendant une coupure</span></label>
+        <label class="radio"><input type="radio" name="serverMode" value="online"> Toujours le serveur principal</label>
+        <label class="radio"><input type="radio" name="serverMode" value="local"> Toujours le serveur local <span class="muted">(consultation seule)</span></label>
+      </fieldset>
+      <label>Adresse du serveur principal <input type="url" id="onlineUrl" required></label>
+      <div class="row">
+        <label>Port de Dash4 sur ce poste <input type="number" id="port" min="1024" max="65535"></label>
+        <label class="check"><input type="checkbox" id="shareOnNetwork"> Ouvrir aux autres postes du bureau</label>
+      </div>
+    </section>
+
+    <section aria-labelledby="h-local">
+      <h2 id="h-local">Serveur local de secours</h2>
+      <label class="check"><input type="checkbox" id="localEnabled"> Garder une copie de Dash4 sur ce poste</label>
+      <label>Copier les données toutes les <span class="inline"><input type="number" id="syncInterval" min="5" max="1440"> minutes</span></label>
+
+      <h3>Compte de copie (administrateur)</h3>
+      <div id="account-connected" hidden>
+        <p>Compte connecté : <strong id="account-email"></strong></p>
+        <div class="buttons">
+          <button type="button" id="btn-sync">Copier maintenant</button>
+          <button type="button" class="secondary" id="btn-logout">Déconnecter ce compte</button>
+        </div>
+      </div>
+      <form id="account-form" hidden>
+        <p class="muted">Ce compte sert seulement à copier la base et les fichiers. Le mot de passe n'est pas gardé.</p>
+        <div class="row">
+          <label>E-mail <input type="email" id="adminEmail" autocomplete="username" required></label>
+          <label>Mot de passe <input type="password" id="adminPassword" autocomplete="current-password" required></label>
+        </div>
+        <button type="submit">Connecter</button>
+      </form>
+
+      <h3>Clé de l'application</h3>
+      <p class="muted">La valeur <code>APP_KEY</code> du serveur principal, pour lire les informations bancaires chiffrées. Elle est gardée chiffrée sur ce poste.</p>
+      <p id="appkey-state" class="muted"></p>
+      <div class="row">
+        <label>APP_KEY <input type="password" id="appKey" autocomplete="off" placeholder="base64:…"></label>
+        <div class="buttons end"><button type="button" class="secondary" id="btn-appkey">Enregistrer la clé</button></div>
+      </div>
+
+      <details>
+        <summary>Composants (avancé)</summary>
+        <p class="muted">Vide : PHP 8.4 et MariaDB 11.8 sont téléchargés automatiquement.</p>
+        <label>Chemin de PHP 8.4 déjà installé <input type="text" id="phpBinary" placeholder="/usr/bin/php8.4"></label>
+        <label>Dossier de MariaDB déjà installé <input type="text" id="mariadbDir" placeholder="/usr"></label>
+        <label>Adresse de téléchargement de PHP <input type="url" id="phpUrl"></label>
+        <label>Adresse de téléchargement de MariaDB <input type="url" id="mariadbUrl"></label>
+        <div class="row">
+          <label>Port de MariaDB <input type="number" id="mariadbPort" min="1024" max="65535"></label>
+          <label>Port de l'API locale <input type="number" id="phpPort" min="1024" max="65535"></label>
+        </div>
+      </details>
+      <div class="buttons">
+        <button type="button" class="secondary" id="btn-restart">Redémarrer le serveur local</button>
+        <button type="button" class="secondary" id="btn-log">Ouvrir le journal</button>
+      </div>
+    </section>
+
+    <section aria-labelledby="h-print">
+      <h2 id="h-print">Impression</h2>
+      <label class="check"><input type="checkbox" id="printDirect"> Impression directe, sans fenêtre de dialogue</label>
+      <label>Imprimante <select id="printer"><option value="">Imprimante par défaut du système</option></select></label>
+    </section>
+
+    <section aria-labelledby="h-other">
+      <h2 id="h-other">Notifications, démarrage, mises à jour</h2>
+      <label class="check"><input type="checkbox" id="notifications"> Notifications du système (messages, tâches, relances)</label>
+      <label class="check"><input type="checkbox" id="startAtLogin"> Lancer Dash4 Desktop à l'ouverture de session</label>
+      <label class="check"><input type="checkbox" id="autoUpdate"> Installer les mises à jour automatiquement</label>
+      <p class="muted" id="update-state"></p>
+      <div class="buttons"><button type="button" class="secondary" id="btn-update">Rechercher une mise à jour</button></div>
+    </section>
+  </main>
+
+  <footer>
+    <p class="muted" id="saved" role="status" aria-live="polite"></p>
+    <div class="buttons end">
+      <button type="button" id="btn-save">Enregistrer</button>
+    </div>
+  </footer>
+  <script src="settings.js"></script>
+</body>
+</html>

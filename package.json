@@ -1,0 +1,112 @@
+{
+  "name": "dash4-desktop",
+  "productName": "Dash4 Desktop",
+  "version": "0.1.0",
+  "description": "Dash4 sur le poste du bureau : fenêtre de l'ERP, serveur local de secours pendant les coupures, notifications et impression directe",
+  "main": "src/main.js",
+  "author": "TYTO Services",
+  "license": "UNLICENSED",
+  "private": true,
+  "repository": "github:desmond8500/dash4-desktop",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test \"test/**/*.test.js\"",
+    "fetch:web": "node scripts/fetch-web.mjs",
+    "fetch:api": "node scripts/fetch-api.mjs",
+    "dist": "electron-builder --publish never",
+    "release": "electron-builder --publish always"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11",
+    "pdf-to-printer": "^5.8.1"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "build": {
+    "appId": "info.yonkou.dash4.desktop",
+    "productName": "Dash4 Desktop",
+    "artifactName": "Dash4-Desktop-${version}-${os}-${arch}.${ext}",
+    "directories": {
+      "output": "dist",
+      "buildResources": "buildResources"
+    },
+    "files": [
+      "src/**/*",
+      "package.json",
+      "!**/*.map"
+    ],
+    "asarUnpack": [
+      "node_modules/pdf-to-printer/dist/**"
+    ],
+    "extraResources": [
+      {
+        "from": "build/web",
+        "to": "web"
+      },
+      {
+        "from": "build/api",
+        "to": "api"
+      }
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "desmond8500",
+        "repo": "dash4-desktop",
+        "releaseType": "release"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "buildResources/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Dash4",
+      "runAfterFinish": true,
+      "language": "1036"
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "category": "Office",
+      "icon": "buildResources/icon.png",
+      "maintainer": "TYTO Services",
+      "synopsis": "ERP Dash4 et serveur local de secours"
+    },
+    "deb": {
+      "depends": [
+        "libaio1t64 | libaio1",
+        "libnotify4",
+        "cups-client"
+      ]
+    }
+  }
+}
