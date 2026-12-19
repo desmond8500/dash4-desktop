@@ -99,7 +99,8 @@
       "category": "Office",
       "icon": "buildResources/icon.png",
       "maintainer": "TYTO Services",
-      "synopsis": "ERP Dash4 et serveur local de secours"
+      "synopsis": "ERP Dash4 et serveur local de secours",
+      "syncDesktopName": true
     },
     "deb": {
       "depends": [
@@ -108,5 +109,6 @@
         "cups-client"
       ]
     }
-  }
+  },
+  "desktopName": "dash4-desktop.desktop"
 }
