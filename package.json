@@ -1,7 +1,7 @@
 {
   "name": "dash4-desktop",
   "productName": "Dash4 Desktop",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Dash4 sur le poste du bureau : fenêtre de l'ERP, serveur local de secours pendant les coupures, notifications et impression directe",
   "main": "src/main.js",
   "author": "TYTO Services",

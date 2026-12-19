@@ -9,6 +9,7 @@ const { createGateway, safeJoin, CLIENT_TAG } = require('../src/gateway')
 let online, local, gateway, base
 let target = 'online'
 let localReady = true
+const requests = []
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'd4gw-'))
 const webDir = path.join(dir, 'web')
 const publicDir = path.join(dir, 'public')
@@ -47,6 +48,7 @@ before(async () => {
     localApiUrl: () => localUrl,
     localPublicDir: () => publicDir,
     status: () => ({ target }),
+    onRequest: (info) => requests.push(info),
   })
   base = await listen(gateway)
 })
@@ -131,4 +133,15 @@ test('safeJoin refuse de sortir du dossier', () => {
   assert.equal(safeJoin('/srv/web', '../etc/passwd'), path.resolve('/srv/web/etc/passwd'))
   assert.equal(safeJoin('/srv/web', '%00'), null)
   assert.equal(safeJoin('/srv/web', '%E0%A4%A'), null)
+})
+
+test('compte les requêtes servies (sauf celles du poste)', async () => {
+  requests.length = 0
+  target = 'online'
+  await (await fetch(base + '/api/v1/clients')).text()
+  await (await fetch(base + '/projets')).text()
+  await (await fetch(base + '/__desktop/status')).text()
+  await new Promise((r) => setTimeout(r, 50))
+  assert.deepEqual(requests.map((r) => [r.kind, r.target, r.status]), [['api', 'online', 200], ['web', 'online', 200]])
+  assert.ok(requests.every((r) => typeof r.ms === 'number' && r.ip))
 })

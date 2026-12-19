@@ -61,8 +61,10 @@ class ServerMonitor extends EventEmitter {
     if (this.running) return this.running
     this.running = (async () => {
       const settings = this.getSettings()
+      const started = Date.now()
       const ok = await this.check(settings.onlineUrl).catch(() => false)
       this.lastCheck = new Date().toISOString()
+      this.emit('check', ok, Date.now() - started)
       if (ok) {
         this.failures = 0
         this.successes++

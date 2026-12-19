@@ -14,19 +14,33 @@ const { LocalServer, lanAddress } = require('./local/server')
 const { login, logout } = require('./local/sync')
 const { printContents, printFile, PRINT_HOOK } = require('./printing')
 const { Updater } = require('./updater')
+const { Stats } = require('./stats')
 
 if (!app.requestSingleInstanceLock()) {
   app.quit()
   process.exit(0)
 }
 
+// Dossier des données sans espace : le script d'installation de MariaDB sous Linux ne les supporte pas
+{
+  const dataDir = path.join(app.getPath('appData'), 'dash4-desktop')
+  const oldDir = path.join(app.getPath('appData'), 'Dash4 Desktop') // dossier de la 0.1.0
+  try {
+    if (fs.existsSync(oldDir) && !fs.existsSync(dataDir)) fs.renameSync(oldDir, dataDir)
+  } catch {
+    // on repart d'un dossier neuf
+  }
+  app.setPath('userData', dataDir)
+}
+
 const RESOURCES = app.isPackaged ? process.resourcesPath : path.join(__dirname, '..', 'build')
 const ASSETS = path.join(__dirname, 'assets')
 const START_HIDDEN = process.argv.includes('--hidden')
 
-let settings, monitor, localServer, updater, gateway, tray
+let settings, monitor, localServer, updater, gateway, tray, stats
 let mainWindow = null
 let settingsWindow = null
+let dashboardWindow = null
 let quitting = false
 let hiddenHintShown = false
 
@@ -78,6 +92,7 @@ function startGateway() {
       localApiUrl: () => localServer.apiUrl,
       localPublicDir: () => localServer.publicStorage,
       status,
+      onRequest: (info) => stats.recordRequest(info),
       onUpstreamError: (target) => {
         if (target === 'online') void monitor.checkNow()
       },
@@ -192,6 +207,34 @@ function openSettings() {
   void settingsWindow.loadFile(path.join(__dirname, 'ui', 'settings.html'))
 }
 
+function openDashboard() {
+  if (dashboardWindow && !dashboardWindow.isDestroyed()) {
+    dashboardWindow.show()
+    dashboardWindow.focus()
+    return
+  }
+  dashboardWindow = new BrowserWindow({
+    width: 1100,
+    height: 900,
+    title: 'Tableau de bord — Dash4 Desktop',
+    icon: path.join(ASSETS, 'icon.png'),
+    autoHideMenuBar: true,
+    backgroundColor: '#f3f1ec',
+    webPreferences: { preload: path.join(__dirname, 'settings-preload.js'), contextIsolation: true, sandbox: true },
+  })
+  dashboardWindow.on('closed', () => (dashboardWindow = null))
+  void dashboardWindow.loadFile(path.join(__dirname, 'ui', 'dashboard.html'))
+}
+
+async function dashboardData() {
+  return {
+    status: status(),
+    stats: stats.snapshot(),
+    local: await localServer.details(),
+    app: { version: app.getVersion(), electron: process.versions.electron, platform: `${os.platform()} ${os.arch()}`, uptimeMinutes: Math.round(process.uptime() / 60) },
+  }
+}
+
 // ---------------------------------------------------------------- zone de notification et menus
 
 const TARGET_LABEL = { online: 'Serveur principal', local: 'Serveur local — consultation seule' }
@@ -201,6 +244,7 @@ function refreshTray(s = status()) {
   tray.setToolTip(`Dash4 — ${TARGET_LABEL[s.target]}`)
   const items = [
     { label: 'Ouvrir Dash4', click: showMain },
+    { label: 'Tableau de bord…', click: openDashboard },
     { type: 'separator' },
     { label: `Serveur : ${TARGET_LABEL[s.target]}`, enabled: false },
     { label: `Serveur local : ${s.local.message || s.local.status}`, enabled: false },
@@ -219,6 +263,7 @@ function buildMenu() {
     {
       label: 'Fichier',
       submenu: [
+        { label: 'Tableau de bord…', accelerator: 'CmdOrCtrl+Shift+D', click: openDashboard },
         { label: 'Réglages…', accelerator: 'CmdOrCtrl+,', click: openSettings },
         { label: 'Copier les données maintenant', click: () => void localServer.syncNow() },
         { type: 'separator' },
@@ -322,6 +367,10 @@ function registerIpc() {
   ipcMain.handle('settings:restart-local', () => localServer.restart())
   ipcMain.handle('settings:check-updates', () => updater.check())
   ipcMain.handle('settings:open-log', () => shell.openPath(localServer.logFile))
+  ipcMain.handle('settings:open-dashboard', () => openDashboard())
+  ipcMain.handle('settings:open-settings', () => openSettings())
+  ipcMain.handle('dashboard:data', () => dashboardData())
+  ipcMain.handle('dashboard:open-data-dir', () => shell.openPath(app.getPath('userData')))
 }
 
 // ---------------------------------------------------------------- vie de l'application
@@ -335,6 +384,7 @@ let shuttingDown = null
 function shutdown() {
   shuttingDown ??= (async () => {
     monitor?.stop()
+    stats?.save()
     await localServer?.stop()
     const closing = new Promise((r) => (gateway ? gateway.close(() => r()) : r()))
     gateway?.closeAllConnections?.()
@@ -363,6 +413,8 @@ app.on('window-all-closed', () => {
 app.whenReady().then(async () => {
   app.setAppUserModelId('info.yonkou.dash4.desktop')
   settings = new SettingsStore(app.getPath('userData'), safeStorage)
+  stats = new Stats(app.getPath('userData'))
+  setInterval(() => stats.save(), 60000).unref()
   monitor = new ServerMonitor({ getSettings: () => settings.get(), isLocalReady: () => localServer.isReady() })
   localServer = new LocalServer({
     dataDir: app.getPath('userData'),
@@ -376,7 +428,9 @@ app.whenReady().then(async () => {
   registerIpc()
   buildMenu()
 
+  monitor.on('check', (ok, ms) => stats.recordCheck(ok, ms))
   monitor.on('target', (target) => {
+    stats.recordSwitch(target)
     notify(
       target === 'local' ? 'Mode local — consultation seule' : 'Serveur principal de retour',
       target === 'local'
@@ -418,6 +472,7 @@ app.whenReady().then(async () => {
   monitor.start()
   createMainWindow()
   if (process.argv.includes('--settings')) openSettings()
+  if (process.argv.includes('--dashboard')) openDashboard()
   applyStartAtLogin(settings.get().startAtLogin)
   updater.init(settings.get().updates)
   void localServer.start()

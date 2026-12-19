@@ -9,6 +9,10 @@ Application de bureau (Windows et Linux) de l'ERP **Dash4** pour le poste du bur
 - **Choix du serveur** : automatique (bascule et retour seuls), toujours le serveur principal, ou toujours le serveur local.
 - **Notifications du système** pour les notifications Dash4 (messages, tâches, relances).
 - **Impression directe** : sans fenêtre de dialogue, sur l'imprimante choisie (PDF par SumatraPDF sous Windows, CUPS `lp` sous Linux).
+- **Tableau de bord** (Fichier → Tableau de bord, ou l'icône de la zone de notification) : niveau de synchronisation
+  (âge de la copie, part des fichiers présents sur le poste, taille de la base, prochaine copie), historique des copies,
+  disponibilité et temps de réponse du serveur principal, bascules et temps passé en mode local, requêtes servies,
+  postes connectés, versions et espace disque.
 - **Mises à jour automatiques** depuis les GitHub Releases de ce dépôt (installeur Windows et AppImage Linux).
 
 ## Fonctionnement
@@ -47,7 +51,7 @@ npm start              # options : --hidden (sans fenêtre), --settings (ouvre l
 npm test
 ```
 
-Données de l'application : `%APPDATA%\Dash4 Desktop` (Windows), `~/.config/Dash4 Desktop` (Linux) —
+Données de l'application : `%APPDATA%\dash4-desktop` (Windows), `~/.config/dash4-desktop` (Linux) —
 réglages, secrets chiffrés, composants, base MariaDB, copie de l'API et des fichiers, journal `logs/serveur-local.log`.
 
 ## Versions

@@ -10,7 +10,15 @@ const path = require('node:path')
 const { Components } = require('./components')
 const { MariaDB } = require('./mariadb')
 const { Laravel } = require('./laravel')
-const { Synchronizer, SyncError } = require('./sync')
+const { Synchronizer, SyncError, syncLevel } = require('./sync')
+const { execAsync } = require('./mariadb')
+
+/** Tables comptées dans le tableau de bord (libellés au pluriel). */
+const BUSINESS_TABLES = {
+  clients: 'clients', projects: 'projets', quotes: 'devis', invoices: 'factures', articles: 'articles',
+  tasks: 'tâches', journals: 'journaux', purchases: 'achats', expenses: 'dépenses', client_requests: 'demandes',
+  tools: 'outils', vehicles: 'véhicules', users: 'utilisateurs',
+}
 
 class LocalServer extends EventEmitter {
   /**
@@ -84,6 +92,8 @@ class LocalServer extends EventEmitter {
       const php = await components.ensurePhp()
       const basedir = await components.ensureMariadb()
       const phpIni = components.phpIni(php)
+      this.php = { binary: php, ini: phpIni, version: null }
+      this.diskCache = null
 
       this.#set({ status: 'starting', message: 'Démarrage de la base locale…', progress: null })
       this.mariadb = new MariaDB({ basedir, datadir: path.join(this.dataDir, 'mariadb-data'), port: s.localServer.mariadbPort, log: (l) => this.log(l) })
@@ -171,6 +181,57 @@ class LocalServer extends EventEmitter {
     }
   }
 
+  /** Détails pour le tableau de bord : niveau de synchronisation, historique, base, versions, disque. */
+  async details() {
+    const s = this.settings.get()
+    const state = this.sync?.state ?? { lastSync: null, files: {}, history: [] }
+    const level = syncLevel(state, s.localServer.syncIntervalMinutes)
+    const last = state.lastSync ? Date.parse(state.lastSync) : null
+    const out = {
+      level,
+      intervalMinutes: s.localServer.syncIntervalMinutes,
+      nextSync: last ? new Date(last + s.localServer.syncIntervalMinutes * 60000).toISOString() : null,
+      history: (state.history || []).slice(0, 20),
+      failedFiles: state.failedFiles || [],
+      remote: state.remote || null,
+      database: null,
+      versions: { php: null, mariadb: null, api: readText(path.join(this.dataDir, 'api', '.dash4-build')) },
+      disk: null,
+      dataDir: this.dataDir,
+    }
+    const db = this.sync?.activeDatabase
+    if (this.mariadb?.proc && db) {
+      try {
+        const [tables, rows, bytes] = (await this.mariadb.query(
+          `SELECT COUNT(*), COALESCE(SUM(table_rows),0), COALESCE(SUM(data_length+index_length),0) FROM information_schema.tables WHERE table_schema='${db}'`,
+        )).trim().split('\t').map(Number)
+        const existing = new Set((await this.mariadb.query(`SELECT table_name FROM information_schema.tables WHERE table_schema='${db}'`)).trim().split('\n'))
+        const names = Object.keys(BUSINESS_TABLES).filter((t) => existing.has(t))
+        const counts = names.length
+          ? (await this.mariadb.query(names.map((t) => `SELECT '${t}', COUNT(*) FROM \`${t}\``).join(' UNION ALL '), db)).trim().split('\n').map((l) => l.split('\t'))
+          : []
+        out.database = { name: db, tables, rows, bytes, counts: counts.map(([t, n]) => ({ table: t, label: BUSINESS_TABLES[t], count: Number(n) })) }
+        out.versions.mariadb = (await this.mariadb.query('SELECT VERSION()')).trim()
+      } catch (e) {
+        out.database = { name: db, error: e.message }
+      }
+    }
+    if (this.php) {
+      this.php.version ??= await execAsync(this.php.binary, ['-c', this.php.ini, '-r', 'echo PHP_VERSION;']).catch(() => null)
+      out.versions.php = this.php.version
+    }
+    // Taille sur le disque (recalculée au plus toutes les 10 minutes)
+    if (!this.diskCache || Date.now() - this.diskCache.at > 600000) {
+      this.diskCache = {
+        at: Date.now(),
+        database: dirSize(path.join(this.dataDir, 'mariadb-data')),
+        components: dirSize(path.join(this.dataDir, 'components')),
+      }
+    }
+    out.disk = { database: this.diskCache.database, files: level.localBytes, components: this.diskCache.components }
+    return out
+  }
+
   async stop() {
     clearInterval(this.timer)
     this.timer = null
@@ -185,6 +246,39 @@ class LocalServer extends EventEmitter {
   async restart() {
     await this.stop()
     await this.start()
+  }
+}
+
+function dirSize(dir) {
+  let total = 0
+  const walk = (d) => {
+    let entries
+    try {
+      entries = fs.readdirSync(d, { withFileTypes: true })
+    } catch {
+      return
+    }
+    for (const e of entries) {
+      const p = path.join(d, e.name)
+      if (e.isDirectory()) walk(p)
+      else if (e.isFile()) {
+        try {
+          total += fs.statSync(p).size
+        } catch {
+          // fichier disparu entre-temps
+        }
+      }
+    }
+  }
+  walk(dir)
+  return total
+}
+
+function readText(file) {
+  try {
+    return fs.readFileSync(file, 'utf8').trim()
+  } catch {
+    return null
   }
 }
 

@@ -19,4 +19,8 @@ contextBridge.exposeInMainWorld('settingsApi', {
   printers: () => ipcRenderer.invoke('settings:printers'),
   checkUpdates: () => ipcRenderer.invoke('settings:check-updates'),
   openLog: () => ipcRenderer.invoke('settings:open-log'),
+  openDashboard: () => ipcRenderer.invoke('settings:open-dashboard'),
+  openSettings: () => ipcRenderer.invoke('settings:open-settings'),
+  dashboard: () => ipcRenderer.invoke('dashboard:data'),
+  openDataDir: () => ipcRenderer.invoke('dashboard:open-data-dir'),
 })

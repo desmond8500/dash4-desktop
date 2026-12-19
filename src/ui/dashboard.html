@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'">
+  <title>Tableau de bord — Dash4 Desktop</title>
+  <link rel="stylesheet" href="settings.css">
+  <link rel="stylesheet" href="dashboard.css">
+</head>
+<body>
+  <header class="dash-head">
+    <div>
+      <h1>Tableau de bord</h1>
+      <p class="muted" id="subtitle">Chargement…</p>
+    </div>
+    <div class="buttons">
+      <button type="button" id="btn-sync">Copier maintenant</button>
+      <button type="button" class="secondary" id="btn-settings">Réglages</button>
+    </div>
+  </header>
+
+  <main class="dash">
+    <section aria-labelledby="h-level" class="wide">
+      <h2 id="h-level">Niveau de synchronisation</h2>
+      <div class="tiles">
+        <div class="tile"><span class="tile-label">Copie de la base</span><span class="tile-value" id="t-age">—</span><span class="tile-note" id="t-age-note"></span></div>
+        <div class="tile"><span class="tile-label">Fichiers sur le poste</span><span class="tile-value" id="t-files">—</span><span class="tile-note" id="t-files-note"></span>
+          <div class="bar" role="progressbar" aria-labelledby="t-files" id="t-files-bar"><div></div></div></div>
+        <div class="tile"><span class="tile-label">Base locale</span><span class="tile-value" id="t-db">—</span><span class="tile-note" id="t-db-note"></span></div>
+        <div class="tile"><span class="tile-label">Prochaine copie</span><span class="tile-value" id="t-next">—</span><span class="tile-note" id="t-next-note"></span></div>
+      </div>
+      <p class="error" id="sync-error" role="alert" hidden></p>
+      <h3>Données copiées</h3>
+      <ul class="chips" id="counts"><li class="muted">Aucune copie pour le moment.</li></ul>
+    </section>
+
+    <section aria-labelledby="h-history" class="wide">
+      <h2 id="h-history">Dernières copies</h2>
+      <figure class="chart" id="chart" aria-label="Durée des dernières copies, en secondes" hidden>
+        <div class="chart-bars" id="chart-bars"></div>
+        <figcaption class="muted">Durée des copies (secondes), de la plus ancienne à la plus récente. Survolez une barre pour le détail.</figcaption>
+      </figure>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">Date</th><th scope="col">Résultat</th><th scope="col" class="num">Durée</th><th scope="col" class="num">Base</th><th scope="col" class="num">Fichiers copiés</th><th scope="col" class="num">Supprimés</th><th scope="col" class="num">En échec</th></tr></thead>
+          <tbody id="history"><tr><td colspan="7" class="muted">Aucune copie pour le moment.</td></tr></tbody>
+        </table>
+      </div>
+      <details id="failed" hidden>
+        <summary>Fichiers non copiés à la dernière copie</summary>
+        <ul id="failed-list" class="mono"></ul>
+      </details>
+    </section>
+
+    <section aria-labelledby="h-online">
+      <h2 id="h-online">Serveur principal</h2>
+      <dl class="state">
+        <dt>Serveur utilisé</dt><dd id="o-target">—</dd>
+        <dt>État</dt><dd id="o-state">—</dd>
+        <dt>Temps de réponse</dt><dd id="o-latency">—</dd>
+        <dt>Disponibilité</dt><dd id="o-avail">—</dd>
+        <dt>Passages en mode local</dt><dd id="o-switches">—</dd>
+        <dt>Temps en mode local</dt><dd id="o-localtime">—</dd>
+      </dl>
+      <h3>Dernières bascules</h3>
+      <ul class="plain" id="switches"><li class="muted">Aucune bascule.</li></ul>
+    </section>
+
+    <section aria-labelledby="h-usage">
+      <h2 id="h-usage">Utilisation</h2>
+      <dl class="state">
+        <dt>Requêtes (cette session)</dt><dd id="u-session">—</dd>
+        <dt>Requêtes (au total)</dt><dd id="u-total">—</dd>
+        <dt>Temps de réponse moyen</dt><dd id="u-avg">—</dd>
+        <dt>Erreurs serveur</dt><dd id="u-errors">—</dd>
+        <dt>Adresse pour les autres postes</dt><dd id="u-lan">—</dd>
+      </dl>
+      <h3>Postes connectés (15 dernières minutes)</h3>
+      <ul class="plain mono" id="clients"><li class="muted">Aucun.</li></ul>
+    </section>
+
+    <section aria-labelledby="h-machine" class="wide">
+      <h2 id="h-machine">Ce poste</h2>
+      <dl class="state cols">
+        <dt>Dash4 Desktop</dt><dd id="m-version">—</dd>
+        <dt>Ouvert depuis</dt><dd id="m-uptime">—</dd>
+        <dt>API locale</dt><dd id="m-api">—</dd>
+        <dt>PHP / MariaDB</dt><dd id="m-components">—</dd>
+        <dt>Espace utilisé</dt><dd id="m-disk">—</dd>
+        <dt>Mises à jour</dt><dd id="m-update">—</dd>
+      </dl>
+      <div class="buttons">
+        <button type="button" class="secondary" id="btn-log">Ouvrir le journal</button>
+        <button type="button" class="secondary" id="btn-dir">Ouvrir le dossier des données</button>
+      </div>
+    </section>
+  </main>
+  <script src="dashboard.js"></script>
+</body>
+</html>

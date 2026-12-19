@@ -163,6 +163,7 @@ $('btn-restart').addEventListener('click', (e) => guard(e.currentTarget, async (
   await settingsApi.restartLocal()
 }))
 
+$('btn-dashboard').addEventListener('click', () => settingsApi.openDashboard())
 $('btn-log').addEventListener('click', () => settingsApi.openLog())
 $('btn-update').addEventListener('click', (e) => guard(e.currentTarget, async () => {
   const s = await settingsApi.checkUpdates()

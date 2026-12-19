@@ -6,6 +6,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { request, download } = require('../http')
 
+const HISTORY_SIZE = 50
 const DEVICE_NAME = 'Dash4 Desktop (serveur local de secours)'
 
 class SyncError extends Error {
@@ -100,13 +101,24 @@ class Synchronizer {
   }
 
   async run() {
-    const token = this.deps.token()
-    if (!token) throw new SyncError('Aucun compte de synchronisation : connectez un compte administrateur dans les réglages.', { auth: true })
-    await this.syncDatabase(token)
-    await this.syncFiles(token)
-    this.state.lastSync = new Date().toISOString()
-    this.save()
-    return this.state.lastSync
+    const started = Date.now()
+    const entry = { at: new Date(started).toISOString(), ok: false }
+    try {
+      const token = this.deps.token()
+      if (!token) throw new SyncError('Aucun compte de synchronisation : connectez un compte administrateur dans les réglages.', { auth: true })
+      const db = await this.syncDatabase(token)
+      const files = await this.syncFiles(token)
+      Object.assign(entry, { ok: true, ...db, ...files })
+      this.state.lastSync = new Date().toISOString()
+      return this.state.lastSync
+    } catch (e) {
+      entry.error = e.message
+      throw e
+    } finally {
+      entry.durationMs = Date.now() - started
+      this.state.history = [entry, ...(this.state.history || [])].slice(0, HISTORY_SIZE)
+      this.save()
+    }
   }
 
   async syncDatabase(token) {
@@ -115,12 +127,13 @@ class Synchronizer {
     fs.mkdirSync(this.deps.tmpDir, { recursive: true })
     const file = path.join(this.deps.tmpDir, 'dash4-base.sql.gz')
     report('Copie de la base…', 0)
+    let size = 0
     try {
-      await download(base + '/api/v1/local-server/database', file, {
+      ;({ size } = await download(base + '/api/v1/local-server/database', file, {
         headers: { ...auth(token), Accept: 'application/gzip' },
         timeout: 10 * 60 * 1000,
         onProgress: (d) => report(`Copie de la base… ${(d / 1048576).toFixed(1)} Mo`),
-      })
+      }))
     } catch (e) {
       if (e.status === 401) throw new SyncError('Le compte de synchronisation n\'est plus connecté : reconnectez-le dans les réglages.', { auth: true })
       if (e.status === 403) throw new SyncError('Le compte de synchronisation n\'a plus le droit de copier les données.', { auth: true })
@@ -142,6 +155,7 @@ class Synchronizer {
     this.state.activeDatabase = target
     this.save()
     await laravel.restart()
+    return { dbBytes: size }
   }
 
   async syncFiles(token) {
@@ -154,6 +168,7 @@ class Synchronizer {
     const { toDownload, toDelete } = planFiles(res.json.data, this.state.files, (d, p) => fs.existsSync(localPath(d, p)))
 
     let done = 0
+    let bytes = 0
     const queue = [...toDownload]
     const errors = []
     const worker = async () => {
@@ -162,7 +177,7 @@ class Synchronizer {
         fs.mkdirSync(path.dirname(dest), { recursive: true })
         const url = `${base}/api/v1/local-server/files/${f.disk}/${f.path.split('/').map(encodeURIComponent).join('/')}`
         try {
-          await download(url, dest, { headers: auth(token), timeout: 120000 })
+          bytes += (await download(url, dest, { headers: auth(token), timeout: 120000 })).size
           this.state.files[`${f.disk}:${f.path}`] = { size: f.size, modified: f.modified }
         } catch (e) {
           errors.push(`${f.path} : ${e.message}`)
@@ -180,9 +195,29 @@ class Synchronizer {
       if (roots[disk] && isSafeRelative(p)) fs.rmSync(localPath(disk, p), { force: true })
       delete this.state.files[key]
     }
+    const remote = res.json.data.filter((f) => isSafeRelative(f.path) && roots[f.disk])
+    this.state.remote = { files: remote.length, bytes: remote.reduce((n, f) => n + (f.size || 0), 0), at: new Date().toISOString() }
+    this.state.failedFiles = errors.slice(0, 50)
     this.save()
     if (errors.length) this.deps.log(`${errors.length} fichier(s) non copiés :\n` + errors.slice(0, 20).join('\n'))
+    return { filesRemote: remote.length, filesDownloaded: toDownload.length - errors.length, filesDeleted: toDelete.length, filesFailed: errors.length, filesBytes: bytes }
   }
+}
+
+/**
+ * Niveau de synchronisation (fonction pure, testée) : âge de la copie, fichiers présents sur le poste.
+ * @param {{ lastSync: string|null, files: Record<string, {size: number}>, remote?: {files: number, bytes: number} }} state
+ */
+function syncLevel(state, intervalMinutes, now = Date.now()) {
+  const local = Object.values(state.files || {})
+  const localFiles = local.length
+  const localBytes = local.reduce((n, f) => n + (f.size || 0), 0)
+  const remoteFiles = state.remote?.files ?? null
+  const filesPercent = remoteFiles ? Math.min(100, Math.round((Math.min(localFiles, remoteFiles) / remoteFiles) * 1000) / 10) : remoteFiles === 0 ? 100 : null
+  if (!state.lastSync) return { level: 'never', label: 'Jamais copiée', ageMinutes: null, localFiles, localBytes, remoteFiles, filesPercent }
+  const ageMinutes = Math.max(0, Math.round((now - Date.parse(state.lastSync)) / 60000))
+  const [level, label] = ageMinutes <= intervalMinutes * 1.5 ? ['fresh', 'À jour'] : ageMinutes <= intervalMinutes * 4 ? ['late', 'En retard'] : ['stale', 'Ancienne']
+  return { level, label, ageMinutes, localFiles, localBytes, remoteFiles, filesPercent }
 }
 
 function readJson(file, fallback) {
@@ -193,4 +228,4 @@ function readJson(file, fallback) {
   }
 }
 
-module.exports = { Synchronizer, SyncError, login, logout, planFiles, otherDatabase, isSafeRelative }
+module.exports = { Synchronizer, SyncError, login, logout, planFiles, otherDatabase, isSafeRelative, syncLevel }

@@ -65,6 +65,7 @@ function injectClient(html) {
  *   localPublicDir: () => string,
  *   status: () => any,
  *   onUpstreamError?: (target: string, err: Error) => void,
+ *   onRequest?: (info: { kind: 'api'|'storage'|'web', target: string, ip: string, status: number, ms: number }) => void,
  * }} deps
  */
 function createGateway(deps) {
@@ -127,6 +128,12 @@ function createGateway(deps) {
   const server = http.createServer((req, res) => {
     const url = new URL(req.url || '/', 'http://gateway')
     const p = url.pathname
+    if (deps.onRequest && !p.startsWith('/__desktop/')) {
+      const started = Date.now()
+      const kind = p === '/api' || p.startsWith('/api/') ? 'api' : p.startsWith('/storage/') ? 'storage' : 'web'
+      const target = deps.getTarget()
+      res.once('finish', () => deps.onRequest({ kind, target, ip: req.socket.remoteAddress, status: res.statusCode, ms: Date.now() - started }))
+    }
 
     if (p === '/__desktop/status') return sendJson(res, 200, deps.status())
     if (p === '/__desktop/client.js') {
