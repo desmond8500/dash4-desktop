@@ -8,8 +8,11 @@ const path = require('node:path')
 const DEFAULTS = Object.freeze({
   /** Port de la passerelle : fenêtre de Dash4 et, si partagé, les autres postes du bureau. */
   port: 8484,
-  /** Ouvrir la passerelle aux autres postes du réseau (http://<ip du poste>:8484). */
-  shareOnNetwork: true,
+  /**
+   * Ouvrir la passerelle aux autres postes du réseau (http://<ip du poste>:8484). Désactivé par défaut :
+   * la passerelle parle en HTTP, mots de passe et jetons des autres postes y passeraient en clair.
+   */
+  shareOnNetwork: false,
   /** Serveur principal (sans /api). */
   onlineUrl: 'https://api.dash4.yonkou.info',
   /** auto : en ligne, et serveur local quand le serveur principal ne répond plus. */
